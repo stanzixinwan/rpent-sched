@@ -9,10 +9,15 @@ if [[ -f "$RS_ROOT/.venv/bin/activate" ]]; then
 fi
 
 if [[ -f "$RS_ROOT/env/.env" ]]; then
+  # variables already set in the environment win over env/.env, so a one-off
+  # override works: RS_EPISODE_CORES=8 bash scripts/...
+  _rs_keep="$(export -p)"
   set -a
   # shellcheck disable=SC1091
   source "$RS_ROOT/env/.env"
   set +a
+  eval "$_rs_keep"
+  unset _rs_keep
 fi
 
 # RS_PIN=1 (env/.env): one CPU layout for every experiment on this machine.
