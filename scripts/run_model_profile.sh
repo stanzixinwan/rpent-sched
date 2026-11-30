@@ -12,7 +12,8 @@
 # 3. python analysis/model_profile.py <root>
 #
 # Overrides: MP_SERVICES ("vla sam3 molmo"), MP_CALLS (100), MP_BATCHES ("1 2 4 8 16"),
-# MP_PORT_BASE (9100). Leaves the normal services stopped; restart them with
+# MP_PORT_BASE (9100), MP_BENCH_ARGS (extra rsched.bench_models flags, e.g.
+# "--stage-calls 0 --torch-calls 0" for a timing/energy-only pass). Leaves the normal services stopped; restart them with
 # scripts/launch_services.sh. Needs nvidia-ml-py in the main venv for energy.
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
@@ -82,11 +83,12 @@ for svc in "${SERVICES[@]}"; do
   extra=()
   [[ $svc == vla ]] && extra=(--batches "${BATCHES[@]}")
   ${RS_INFRA_CPUS:+taskset -c "$RS_INFRA_CPUS"} python -m rsched.bench_models --service "$svc" --url "http://127.0.0.1:$port" --requests "$REQ/$svc" \
-    --out "$out" --gpu "$CUDA_DEVICE" --calls "$CALLS" "${extra[@]}" || { kill "$pid"; die "$svc benchmark failed"; }
+    --out "$out" --gpu "$CUDA_DEVICE" --calls "$CALLS" "${extra[@]}" ${MP_BENCH_ARGS:-} || { kill "$pid"; die "$svc benchmark failed"; }
   kill "$pid"; wait "$pid" 2>/dev/null || true
 done
 
 # 3. tables
-python analysis/model_profile.py "$ROOT" | tee "$ROOT/summary.txt"
+python analysis/model_profile.py "$ROOT" | tee "$ROOT/summary.txt" \
+  || log "analysis/model_profile.py incomplete (expected with --torch-calls 0); client.csv per service is complete"
 log "done: $ROOT"
 log "copy back: tar czf /workspace/model_profile.tgz -C $RS_ROOT results/model_profile/$STAMP && runpodctl send /workspace/model_profile.tgz"

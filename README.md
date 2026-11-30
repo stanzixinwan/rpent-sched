@@ -146,6 +146,8 @@ sections refer to `paper/main.tex`.
 | X9 | Molmo's serial lock: one vs two Molmo replicas behind one proxy | `cpu_scaling.yaml` | `run_molmo_replicas.sh` | `launch_compare.py --baseline one`, `anatomy.py` | §7 |
 | X10 | lever composition: Molmo replicas x VLA batching (2x2) | `cpu_scaling.yaml` | `X9_ARMS="one one_batch two two_batch" X9_LEVELS="16 32" run_molmo_replicas.sh` | `launch_compare.py --baseline one`, `anatomy.py` | §7 |
 | X11 | episode-vCPU ladder for X10's baseline and combined arms | `cpu_scaling.yaml` | `X9_ARMS="one two_batch" X9_BUDGETS="18 24 32 44" run_molmo_replicas.sh` | `anatomy.py` | §6 |
+| X12 | Jetson power modes: single-model timing/energy and N=1, 4 episodes per nvpmodel mode | `cpu_scaling.yaml` | host `sudo nvpmodel -m <id>`, then `run_power_mode.sh <label> <T1 stamp>` | `anatomy.py`, `gpu_util.py` | §6 |
+| X13 | kernel profiles: nsys timeline and ncu roofline/memory/launch sections per model | (recorded requests) | `run_ncu.sh <model_profile stamp>` | nsys/ncu CSV exports | §4 |
 
 Cross-experiment analysis: `analysis/collect_unified.py` (every result from the
 unified platform into `results/paper/unified/`: model profile, scaling, each

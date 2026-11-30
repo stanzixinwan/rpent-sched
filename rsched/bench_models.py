@@ -255,6 +255,8 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--calls", type=int, default=100)
     ap.add_argument("--stage-calls", type=int, default=30)
     ap.add_argument("--torch-calls", type=int, default=5)
+    ap.add_argument("--capture-calls", type=int, default=0,
+                    help="calls inside prof.cuda_range (for ncu/nsys wrapped around the server)")
     ap.add_argument("--batches", type=int, nargs="*", default=[1, 2, 4, 8, 16], help="vla only")
     ap.add_argument("--batch-calls", type=int, default=30)
     args = ap.parse_args(argv)
@@ -291,6 +293,12 @@ def main(argv: list[str] | None = None) -> None:
         finally:
             info = client.rpc("prof.torch_stop")
         print(f"[{args.service}] torch profile: {info}", flush=True)
+    if args.capture_calls:
+        client.rpc("prof.cuda_range", True)
+        try:
+            rows.append(run_phase(client, energy, "capture", bodies, args.capture_calls, 1, calls_log, idle_w))
+        finally:
+            client.rpc("prof.cuda_range", False)
     if args.service == "vla":
         for b in args.batches:
             merged = batched_bodies(bodies, b, min(args.batch_calls, 64))

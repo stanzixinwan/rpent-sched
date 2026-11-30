@@ -25,6 +25,8 @@ Control RPCs added to the server (sent by ``rsched.bench_models``):
     prof.set(stages=bool)              switch the module hooks on or off
     prof.torch_start(out_dir, label)   start torch.profiler (CPU + CUDA, shapes, FLOPs)
     prof.torch_stop()                  stop it; write <label>.trace.json.gz and <label>.ops.csv
+    prof.cuda_range(on=bool)           cudaProfilerStart/Stop, for ncu --profile-from-start off
+                                       and nsys --capture-range=cudaProfilerApi
 
 Stage hooks cover the model root and every module up to ``--stage-depth``
 levels below it, plus names matching ``--stage-match``. On a GPU they time with
@@ -261,6 +263,15 @@ class Profiler:
     def rpc_torch_stop(self) -> dict:
         return self.executor.call(self._torch_stop)
 
+    def rpc_cuda_range(self, on: bool) -> dict:
+        def run():
+            torch = self.torch()
+            torch.cuda.synchronize()
+            (torch.cuda.cudart().cudaProfilerStart if on else torch.cuda.cudart().cudaProfilerStop)()
+            self.log.write({"type": "cuda_range", "t": time.time(), "on": bool(on)})
+            return {"on": bool(on)}
+        return self.executor.call(run)
+
     def _torch_start(self, out_dir: str, label: str) -> dict:
         if self.torch_prof is not None:
             raise RuntimeError("torch profiler already running")
@@ -334,6 +345,7 @@ def install(prof: Profiler) -> None:
         self._rpc["prof.set"] = prof.rpc_set
         self._rpc["prof.torch_start"] = prof.rpc_torch_start
         self._rpc["prof.torch_stop"] = prof.rpc_torch_stop
+        self._rpc["prof.cuda_range"] = prof.rpc_cuda_range
         prof.log.write({"type": "start", "service": prof.service, "t": time.time(), "pid": os.getpid(),
                         "cuda": prof.cuda(), "methods": sorted(self._rpc)})
         return orig_serve(self, *args, **kwargs)
