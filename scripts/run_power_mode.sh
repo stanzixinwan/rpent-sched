@@ -23,7 +23,8 @@ T1REC="$RS_ROOT/results/model_profile/$T1/record"
 
 # the mode as the host set it, read back from sysfs (nvpmodel is not in the container)
 { date -Is; echo "label: $LABEL"
-  for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_max_freq; do echo "$f $(cat "$f")"; done | head -3
+  # every core (no `| head`: with pipefail a closed pipe would end the script here)
+  for f in /sys/devices/system/cpu/cpu[0-9]*/cpufreq/scaling_max_freq; do echo "$f $(cat "$f")"; done
   for f in /sys/class/devfreq/gpu-gpc-0/{min_freq,max_freq,governor}; do echo "$f $(cat "$f" 2>/dev/null)"; done
   echo "online CPUs: $(cat /sys/devices/system/cpu/online)"; } | tee "$OUT/mode.txt"
 
