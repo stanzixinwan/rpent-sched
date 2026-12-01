@@ -50,7 +50,7 @@ server_cmd() {  # $1 = svc, $2 = port, $3 = log
 }
 
 run_one() {  # $1 = svc, $2 = tool (nsys|ncu), $3 = port
-  local svc=$1 tool=$2 port=$3 wrap=() calls
+  local svc=$1 tool=$2 port=$3 wrap=() calls timeout=()
   if [[ $tool == nsys ]]; then
     wrap=(nsys profile --capture-range=cudaProfilerApi --capture-range-end=stop -t cuda,nvtx,osrt
           --cuda-memory-usage=true -f true -o "$OUT/$svc")
@@ -62,6 +62,7 @@ run_one() {  # $1 = svc, $2 = tool (nsys|ncu), $3 = port
           --section SpeedOfLight --section SpeedOfLight_RooflineChart --section MemoryWorkloadAnalysis
           --section LaunchStats --section Occupancy --launch-skip "$skip" --launch-count "$count")
     calls=1
+    timeout=(--timeout-s "${NCU_TIMEOUT_S:-14400}")   # one call under ncu takes tens of minutes
   fi
   log "$svc: $tool"
   # shellcheck disable=SC2046
@@ -71,7 +72,7 @@ run_one() {  # $1 = svc, $2 = tool (nsys|ncu), $3 = port
   for _ in $(seq 360); do healthy "$port" && break; kill -0 "$pid" 2>/dev/null || { tail -30 "$OUT/${svc}_${tool}.log"; die "$svc under $tool exited"; }; sleep 5; done
   python -m rsched.bench_models --service "$svc" --url "http://127.0.0.1:$port" --requests "$REQ/$svc" \
     --out "$OUT/${svc}_${tool}_bench" --gpu "$CUDA_DEVICE" --idle-s 1 --warmup 2 --calls 1 \
-    --stage-calls 0 --torch-calls 0 --capture-calls "$calls" --batches
+    --stage-calls 0 --torch-calls 0 --capture-calls "$calls" --batches "${timeout[@]}"
   # the tools write their reports when the profiled process exits
   pkill -INT -f "rsched.profiled_server --service $svc" || true
   for _ in $(seq 600); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done

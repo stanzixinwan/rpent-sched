@@ -246,6 +246,8 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--service", required=True, choices=["vla", "molmo", "sam3"])
     ap.add_argument("--url", required=True, help="the profiled server itself, not a proxy")
+    ap.add_argument("--timeout-s", type=float, default=600.0,
+                    help="per-request timeout; raise it under ncu, which replays every kernel")
     ap.add_argument("--requests", nargs="+", required=True, help="dump dir(s) from the proxy")
     ap.add_argument("--out", required=True)
     ap.add_argument("--max-requests", type=int, default=200, help="distinct recorded requests to cycle through")
@@ -265,7 +267,7 @@ def main(argv: list[str] | None = None) -> None:
     bodies = load_bodies(args.requests, method, args.max_requests)
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
-    client, energy = Client(args.url), Energy(args.gpu)
+    client, energy = Client(args.url, args.timeout_s), Energy(args.gpu)
     calls_log = JsonlWriter(out / "calls.jsonl")
     client.rpc("healthz")
     print(f"[{args.service}] {len(bodies)} recorded requests; energy from "
