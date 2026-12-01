@@ -75,12 +75,14 @@ run_one() {  # $1 = svc, $2 = tool (nsys|ncu), $3 = port
   # the tools write their reports when the profiled process exits
   pkill -INT -f "rsched.profiled_server --service $svc" || true
   for _ in $(seq 600); do kill -0 "$pid" 2>/dev/null || break; sleep 2; done
-  kill -0 "$pid" 2>/dev/null && { kill "$pid"; sleep 5; }
+  if kill -0 "$pid" 2>/dev/null; then kill "$pid"; sleep 5; fi
+  return 0   # a false test as the last command would end the script under set -e
 }
 
 port=9200
 for svc in ${NCU_SERVICES:-vla sam3 molmo}; do
   [[ -f "$OUT/$svc.nsys-rep" ]] || run_one "$svc" nsys "$port"
+  [[ -f "$OUT/$svc.nsys-rep" ]] || log "$svc: no nsys report (see ${svc}_nsys.log)"
   [[ -f "$OUT/$svc.nsys-rep" ]] && nsys stats --force-export=true --report cuda_gpu_kern_sum,cuda_gpu_mem_time_sum \
       --format csv --output "$OUT/${svc}" "$OUT/$svc.nsys-rep" >/dev/null 2>&1 || log "$svc: nsys stats failed"
   [[ -f "$OUT/$svc.ncu-rep" ]] || run_one "$svc" ncu "$port"
