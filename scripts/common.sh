@@ -20,6 +20,17 @@ if [[ -f "$RS_ROOT/env/.env" ]]; then
   unset _rs_keep
 fi
 
+# Debug switches that change what is measured: refuse to run with them set.
+# (CUDA_LAUNCH_BLOCKING=1 left in a shell after debugging made every launch
+# synchronous and inflated Jetson model times 2-3x; see docs.)
+for _v in CUDA_LAUNCH_BLOCKING TORCH_USE_CUDA_DSA; do
+  if [[ -n "${!_v:-}" && "${!_v}" != 0 && "${RS_ALLOW_DEBUG_ENV:-0}" != 1 ]]; then
+    echo "[rsched] $_v=${!_v} is set: it changes the timings. unset $_v (or RS_ALLOW_DEBUG_ENV=1 for debugging)" >&2
+    exit 1
+  fi
+done
+unset _v
+
 # RS_PIN=1 (env/.env): one CPU layout for every experiment on this machine.
 # Model servers, proxies and the GPU sampler get RS_SERVICE_CORES CPUs (default 8),
 # episodes and their simulators RS_EPISODE_CORES (default 24); see rsched/cpu_layout.py.
