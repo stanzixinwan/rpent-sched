@@ -66,10 +66,12 @@ fi
 
 episodes_for() { case "$1" in 1) echo 8 ;; 4) echo 16 ;; *) echo 32 ;; esac; }
 
-if [[ ! -f "$ROOT/warmup/N8_r0/manifest.json" ]]; then
+WL="${X2_WARMUP_LEVEL:-8}"
+(( WL > LEVELS[-1] )) && WL="${LEVELS[-1]}"   # never warm up above the largest level of the sweep
+if [[ ! -f "$ROOT/warmup/N${WL}_r0/manifest.json" ]]; then
   rm -rf "$ROOT/warmup"
-  log "warm-up: 8 episodes"
-  python -m rsched.sweep "$CFG" --levels 8 --repeats 1 --episodes 8 --out "$ROOT/warmup" \
+  log "warm-up: 8 episodes at N=$WL"
+  python -m rsched.sweep "$CFG" --levels "$WL" --repeats 1 --episodes 8 --out "$ROOT/warmup" \
     --episode-cpus "$(episode_cpus "$max_budget")"
 fi
 

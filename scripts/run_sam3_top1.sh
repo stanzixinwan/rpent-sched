@@ -37,9 +37,11 @@ i=0; for arm in stock top1 top1 stock; do i=$((i + 1)); single "${arm}_$i" "$(mo
 
 # 3. episodes, ABBA
 if [[ "${S14_SKIP_EPISODES:-0}" != 1 ]]; then
+  bash scripts/stop_services.sh   # run_model_profile.sh leaves its last profiled server running
   i=0
   for arm in stock top1 top1 stock; do
     i=$((i + 1)); st="sam3top1-${arm}_$i"
+    [[ -L "$OUT/episodes_${arm}_$i" ]] && { log "skip $st (done)"; continue; }
     SAM3_MODULE="$(module_of "$arm")" X2_SERVICE_CORES="${RS_SERVICE_CORES:-4}" X2_BUDGETS="${RS_EPISODE_CORES:-10}" \
       X2_LEVELS="${S14_LEVELS:-1 4}" X2_REPEATS=1 bash scripts/run_cpu_scaling.sh "$st"
     cs="$RS_ROOT/results/cpu_scaling/$st"
