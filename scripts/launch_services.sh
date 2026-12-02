@@ -100,7 +100,7 @@ start vla "$VLA_PORT" python -m rpent.robots.components.pi05_vla_server \
   --transport http --host 127.0.0.1 --port "$VLA_PORT"
 wait_ready vla "$VLA_PORT" 900
 
-start sam3 "$SAM3_PORT" python -m rpent.robots.components.sam3_server \
+start sam3 "$SAM3_PORT" python -m "${SAM3_MODULE:-rpent.robots.components.sam3_server}" \
   --cuda-device "$CUDA_DEVICE" \
   --transport http --host 127.0.0.1 --port "$SAM3_PORT"
 wait_ready sam3 "$SAM3_PORT" 900

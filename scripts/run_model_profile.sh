@@ -67,7 +67,7 @@ for svc in "${SERVICES[@]}"; do
   case $svc in
     vla)   cmd=(python "${prof[@]}" rpent.robots.components.pi05_vla_server --embodiment libero
                 --cuda-device "$CUDA_DEVICE" --transport http --host 127.0.0.1 --port "$port") ;;
-    sam3)  cmd=(python "${prof[@]}" rpent.robots.components.sam3_server
+    sam3)  cmd=(python "${prof[@]}" "${SAM3_MODULE:-rpent.robots.components.sam3_server}"
                 --cuda-device "$CUDA_DEVICE" --transport http --host 127.0.0.1 --port "$port") ;;
     molmo) cmd=(env PYTHONPATH="$RS_ROOT:$RS_ROOT/third_party/RPent" MOLMO_CHECKPOINT_PATH="$MOLMO_CHECKPOINT_PATH"
                 "${MOLMO_PYTHON:-$RS_ROOT/.venv-molmo/bin/python}" "${prof[@]}" rsched.molmo_server
