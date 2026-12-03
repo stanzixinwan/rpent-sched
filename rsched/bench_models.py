@@ -71,8 +71,9 @@ class TegraEnergy:
                 r = parse(line)
                 if r and r["power_w"] is not None:
                     self.board.append(r["power_w"])
-                    if "VDD_GPU" in r["rails"]:
-                        self.gpu.append(r["rails"]["VDD_GPU"])
+                    g = r["rails"].get("VDD_GPU", r["rails"].get("VDD_GPU_SOC"))  # Thor / Orin
+                    if g is not None:
+                        self.gpu.append(g)
 
         self.thread = threading.Thread(target=loop, daemon=True)
         self.thread.start()

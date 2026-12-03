@@ -57,5 +57,5 @@ done
 add RS_DISABLE_CUDNN 1
 add RS_GPU_SAMPLER tegra
 RS_DISABLE_CUDNN=1 .venv/bin/python -c "import torch; assert not torch.backends.cudnn.enabled; c=torch.nn.Conv2d(3,8,14,stride=14).cuda(); c(torch.randn(1,3,224,224,device='cuda')); torch.cuda.synchronize(); print('conv ok without cuDNN')"
-command -v tegrastats >/dev/null && timeout 3 tegrastats --interval 1000 | head -1 || echo "WARN: tegrastats not usable; use RS_GPU_SAMPLER=none (timing only)"
+if command -v tegrastats >/dev/null && timeout 3 tegrastats --interval 1000 2>/dev/null | grep -q RAM; then echo "tegrastats ok"; else echo "WARN: tegrastats not usable; use RS_GPU_SAMPLER=none (timing only)"; fi
 log "done"
