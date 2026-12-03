@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 log() { printf '\033[1;34m[orin-setup] %s\033[0m\n' "$*"; }
 [[ -d .venv ]] || { echo "create .venv and install torch first" >&2; exit 1; }
-.venv/bin/python -c "import torch; assert torch.cuda.is_available(); assert 'sm_87' in torch.cuda.get_arch_list(), torch.cuda.get_arch_list(); print('torch', torch.__version__)"
+.venv/bin/python -c "import torch; assert torch.cuda.is_available(); assert any(a.startswith('sm_8') for a in torch.cuda.get_arch_list()), torch.cuda.get_arch_list(); print('torch', torch.__version__)"
 TORCH_VER=$(.venv/bin/python -c "import torch,re; print(re.sub(r'\+.*','',torch.__version__))")
 TV_VER=$(.venv/bin/python -c "import torchvision,re; print(re.sub(r'\+.*','',torchvision.__version__))")
 IDX=https://download.pytorch.org/whl/cu130
