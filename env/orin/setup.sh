@@ -15,6 +15,9 @@ IDX=https://download.pytorch.org/whl/cu130
 
 # keep torch pinned to the installed build
 printf 'torch==%s\ntorchvision==%s\n' "$TORCH_VER" "$TV_VER" > .orin-constraints.txt
+# openpi pulls jax[cuda12] (x86-style CUDA 12 wheels from pypi.nvidia.com); the PyTorch
+# Pi0.5 path does not use JAX on the GPU, so take plain CPU jax
+echo 'jax==0.5.3' >> .orin-constraints.txt
 export UV_HTTP_TIMEOUT=${UV_HTTP_TIMEOUT:-600}
 
 log "rsched + RPent into .venv"
