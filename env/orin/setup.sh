@@ -19,14 +19,14 @@ export UV_HTTP_TIMEOUT=${UV_HTTP_TIMEOUT:-600}
 
 log "rsched + RPent into .venv"
 uv pip install --python .venv/bin/python --extra-index-url "$IDX" --index-strategy unsafe-best-match \
-  -c .orin-constraints.txt -e ".[test,gpu]" "huggingface_hub>=0.34,<1.0" modelscope nvidia-ml-py
+  --overrides .orin-constraints.txt -e ".[test,gpu]" "huggingface_hub>=0.34,<1.0" modelscope nvidia-ml-py
 uv pip install --python .venv/bin/python --extra-index-url "$IDX" --index-strategy unsafe-best-match \
-  -c .orin-constraints.txt -e "third_party/RPent[libero-pro]"
+  --overrides .orin-constraints.txt -e "third_party/RPent[libero-pro]"
 
 if [[ ! -d .venv-molmo ]]; then log "creating .venv-molmo"; uv venv --python 3.12 .venv-molmo; fi
 uv pip install --python .venv-molmo/bin/python --index-url "$IDX" "torch==$TORCH_VER" "torchvision==$TV_VER"
 uv pip install --python .venv-molmo/bin/python --extra-index-url "$IDX" --index-strategy unsafe-best-match \
-  -c .orin-constraints.txt -e "third_party/RPent[molmo]" "transformers==4.57.1" einops accelerate
+  --overrides .orin-constraints.txt -e "third_party/RPent[molmo]" "transformers==4.57.1" einops accelerate
 
 mkdir -p checkpoints
 if [[ -n "${ORIN_CKPT_FROM:-}" ]]; then
