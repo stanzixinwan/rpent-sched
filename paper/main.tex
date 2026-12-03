@@ -24,318 +24,127 @@
 \newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
 \newcommand{\rqa}{RQ1}\newcommand{\rqb}{RQ2}\newcommand{\rqc}{RQ3}\newcommand{\rqd}{RQ4}
 
+\newcommand{\takeaway}[1]{\par\smallskip\noindent\fbox{\parbox{\dimexpr\columnwidth-2\fboxsep-2\fboxrule}{\textbf{Key takeaway.} #1}}\par\smallskip}
+% SKELETON (2026-12-03). Repositioned after RoboScope Kit (2611.03850) / EBRL (2609.27547):
+% "single episode is CPU-side dominated" is now CORROBORATION, not the headline.
+% Headline = (1) bottleneck migration across serialized model services,
+%            (2) time-share bound model, (3) data-center -> edge reversal.
+% Page budget (9 pp incl. figures): see [x.x pp] per section. Numbers only from results/paper/unified CSVs.
+
 \begin{document}
 
-\title{Not GPU-Bound: An End-to-End Characterization of Harness-Style Embodied Agents on a Shared GPU}
+\title{Where Does the Bottleneck Go? Characterizing Multi-Model Embodied Agents Sharing a GPU, from Data Center to Edge}
 
 \author{\IEEEauthorblockN{Anonymous Author(s)}\IEEEauthorblockA{Submission \#\,---, ISPASS 2027}}
-
 \maketitle
 
 \begin{abstract}
-A growing class of embodied agents wraps a frozen vision-language-action model (VLA) in a
-harness: a planner, or a stored plan, calls the VLA, perception models and scripted motion
-primitives as tools. Evaluating one checkpoint, prompt or planner takes hundreds of such
-episodes, usually packed onto one GPU that serves every model. Serving systems for robot
-foundation models assume that VLA inference is the bottleneck of this workload. We measure
-whether it is. Using a tracing layer that attributes every second of an unmodified harness
-(RPent with $\pi_{0.5}$, Molmo2 and SAM3 on LIBERO-PRO), we find that in plan-replay episodes
-the GPU models account for \pct{\num{11.5}} of episode time when an episode runs alone, and
-the simulator and client-side Python for \pct{\num{80}}; at 16 concurrent episodes the largest
-GPU component is queueing at the grounding model, not the VLA. \todo{one sentence each for
-RQ2 (CPU budget, X2) and the live-planner regime (X1a)}. Sharing the GPU through MPS instead
-of time-slicing shortens agent-like batches by \pct{24}--\pct{30}. A first-order model that
-uses only the measured time shares bounds the gain of each optimization we tried (batching,
-request reordering, launch ordering); every measured effect falls within its bound, and the
-bound for VLA batching on real episodes is \pct{10}, against \pct{63}--\pct{82} on a
-VLA-heavy synthetic workload. The largest remaining opportunities are on the CPU side.
+\todo{~200 words. (1) Context: harness-style agents chain several serialized model services (VLM grounding, segmentation, VLA) with a simulator; evaluated as many episodes on one GPU.
+(2) Gap: prior work characterizes single VLA models, or a single policy in an eval/training loop; none studies chained model services or how bottlenecks move across platforms.
+(3) Findings: bottleneck migration under concurrency; complementary levers compose (+19\%); time-share bound upper-bounds every lever; A100 CPU-side vs.\ Thor GPU saturates at N=4--8, batching c(8)=5.12 vs 1.94.
+(4) Artifacts: non-intrusive tracing + pitfalls.}
 \end{abstract}
 
 \begin{IEEEkeywords}
-embodied AI, vision-language-action models, workload characterization, GPU sharing, simulation
+embodied AI, vision-language-action models, workload characterization, GPU sharing, edge computing
 \end{IEEEkeywords}
 
-% ---------------------------------------------------------------------------
-\section{Introduction}
+% ===========================================================================
+\section{Introduction}\label{sec:intro} % [0.9 pp]
+\todo{P1 Harness-style agents: VLA as one tool among VLM/segmentation/simulator; plan replay; evaluation = many episodes per GPU.}
+\todo{P2 What is known: single-VLA characterization (ASPLOS'27, VLA-HWBench, XPU); single policy + simulator shows low GPU use (RoboScope Kit, EBRL, vla-eval); LLM-planning agents (ISPASS'25); remote-brain serving (2611.01404).}
+\todo{P3 What is missing: chained serialized services; where the bottleneck moves under concurrency; whether lever gains can be predicted; does the picture hold on edge.}
+\todo{P4 Approach: unmodified RPent ($\pi_{0.5}$ + Molmo2 + SAM3 + LIBERO-PRO), A100 + Jetson Thor, kernel to multi-episode.}
+\todo{P5 Contributions (numbered, matches Secs.~\ref{sec:migration}--\ref{sec:edge}).}
+\todo{Takeaway list (~8 items, one line each, referencing sections).}
 
-Vision-language-action models are increasingly deployed inside a \emph{harness}. Instead of
-running the policy end to end, an agent (an LLM, or a plan that an LLM wrote once) decides
-which primitive to run next: a scripted motion, a grounding or segmentation query, or a
-bounded burst of VLA action chunks~\cite{rpent,capx}. The approach raises success on
-perturbed benchmarks without fine-tuning~\cite{rpent,liberopro}, and it changes the
-workload: an episode is now a process that talks to a simulator and to several model
-servers, and the VLA is one tool among many.
+% ===========================================================================
+\section{Background: the Harness Workload}\label{sec:background} % [0.6 pp]
+\subsection{Harness-Style Embodied Agents}
+\todo{RPent; plan replay vs.\ step-wise planning; the primitive types.}
+\subsection{Models and Services}
+\todo{Table: $\pi_{0.5}$, Molmo2-8B, SAM3 -- params, precision, call pattern, per-episode calls.}
+\subsection{How Episodes Are Driven}
+\todo{Figure: data flow episode process $\leftrightarrow$ simulator $\leftrightarrow$ model servers; serialization points.}
 
-Whoever evaluates such agents runs them in batches, many episodes at once on one GPU. The
-systems literature offers this operator a clear picture of what should matter. Serving
-systems schedule and batch VLA requests across robots~\cite{kairos,rosa,armory,robion,firmvla};
-characterization studies dissect a single VLA inference down to
-kernels~\cite{jung2027beyond,vlaperf,zhou2026xpu,kercolle}. Both lines study the policy in
-isolation: one model, and either one robot or a fleet whose only shared resource is that
-model. The closest end-to-end study~\cite{wan2025ispass} characterizes agents that call an
-LLM at every step and finds planning dominant. None of them covers the harness workload,
-and none measures a batch of whole episodes on a shared GPU.
+% ===========================================================================
+\section{Methodology}\label{sec:method} % [0.9 pp]
+\subsection{Platforms}
+\todo{Table: unified A100 platform, platform B (2$\times$A100, core ladder), Jetson Thor (power modes), Anvil (NCU).}
+\subsection{Non-Intrusive Tracing}
+\todo{Proxy + launch wrapper, NVML/tegrastats samplers; overhead (X0).}
+\subsection{Metrics and Statistics}
+\todo{Paired-by-episode geometric mean; eph\_started throughput; same-machine same-session comparisons only; CPU layout.}
 
-This paper does. We instrument an unmodified open-source harness and ask four questions.
+% ===========================================================================
+\section{Single-Model Characterization}\label{sec:model} % [1.2 pp]
+% Calibration vs. ASPLOS'27 / VLA-HWBench, kept short.
+\subsection{Phase and Host/Device Breakdown}
+\todo{M1, T1: per-model phase split; GPU busy $\approx$30\% within a call (launch-bound).}
+\subsection{Kernels and Roofline}
+\todo{NCU (Thor T5; A100 Anvil pending).}
+\subsection{Batching and Energy}
+\todo{Batch scaling c(b) per model on A100 vs.\ Thor.}
+\takeaway{\todo{}}
 
-\textbf{\rqa: Where does episode time go?} In plan-replay episodes the simulator takes
-\pct{\num{51}} of the time and client-side Python \pct{\num{29}} when an episode runs alone;
-the three GPU models together take \pct{\num{11.5}} (\S\ref{sec:anatomy}). \todo{policy-only
-and live-planner regimes (X1a, X1b).}
+% ===========================================================================
+\section{Episode Anatomy}\label{sec:anatomy} % [1.0 pp]
+\todo{E8 N=1, E1 py-spy, X8 artifact saving. Sim+client 72\%, GPU 17\%. State explicitly: consistent with RoboScope Kit / EBRL for single-policy loops; we extend to chained services and attribute the CPU side.}
+\todo{Figure: stacked time breakdown A100 vs.\ Thor (T2 N=1: GPU 25\%).}
+\takeaway{\todo{}}
 
-\textbf{\rqb: Which resource saturates first as concurrency grows?} \todo{X2: bottleneck
-migration over concurrency and CPU budget; cores per GPU.} (\S\ref{sec:scaling})
+% ===========================================================================
+\section{Bottleneck Migration under Concurrency}\label{sec:migration} % [1.6 pp]  HEADLINE 1
+\subsection{Concurrency $\times$ CPU Budget}
+\todo{E8 (4--18 vCPU), X11 core ladder 18--44; ``$\sim$1 vCPU per episode''.}
+\subsection{Serialized Services Take Turns}
+\todo{Queueing moves Molmo $\rightarrow$ $\pi_{0.5}$ $\rightarrow$ CPU; G6, X9 evidence.}
+\subsection{Co-location and GPU Sharing}
+\todo{B1b: time-slicing vs.\ MPS, same session.}
+\takeaway{\todo{}}
 
-\textbf{\rqc: How should the models share the GPU?} Under default time-slicing, co-located
-models slow each other by 1.3--3.3$\times$ regardless of load; MPS reduces this to
-1.1--1.5$\times$ (\S\ref{sec:sharing}).
+% ===========================================================================
+\section{A Time-Share Bound Model}\label{sec:bounds} % [1.0 pp]  HEADLINE 2
+\subsection{Model}
+\todo{Equations: per-lever upper bound from measured time shares only.}
+\subsection{Validation}
+\todo{Figure: bound vs.\ measured for G3, G6, X8, X9, X10; all within bound.}
+\subsection{Why Single Levers Plateau and Combined Levers Compose}
+\todo{X10 2$\times$2: +19\%.}
+\takeaway{\todo{}}
 
-\textbf{\rqd: Can the payoff of an optimization be predicted?} A bound computed from the
-time shares alone holds for every lever we measured and explains why mechanisms that pay off
-on policy-only workloads do nothing here (\S\ref{sec:bounds}).
+% ===========================================================================
+\section{From Data Center to Edge}\label{sec:edge} % [1.0 pp]  HEADLINE 3
+\subsection{Single-Model Slowdown}
+\todo{T1: $\pi_{0.5}$ 1.13$\times$, Molmo 1.86$\times$ slower.}
+\subsection{Early GPU Saturation}
+\todo{T2: saturates at N$\approx$4--8; N=8 queueing 36\%; T3 2$\times$2 no gain.}
+\subsection{Batching Stops Paying}
+\todo{c(8)=5.12 vs.\ 1.94.}
+\subsection{Power Modes}
+\todo{T4 DVFS.}
+\takeaway{\todo{}}
 
-We also report the measurement pitfalls that changed our own conclusions
-(\S\ref{sec:pitfalls}). The tracing tools and all traces will be released upon acceptance.
+% ===========================================================================
+\section{Implications and Measurement Pitfalls}\label{sec:pitfalls} % [0.5 pp]
+\todo{Deployment guidance per platform; pitfalls table (mixed-pod platforms, launch failures vs.\ throughput, eager artifact writes, ...).}
 
-% ---------------------------------------------------------------------------
-\section{Background: the Harness Workload}\label{sec:background}
+% ===========================================================================
+\section{Related Work}\label{sec:related} % [0.4 pp]
+\todo{VLA characterization~\cite{jung2027beyond,vlaperf,zhou2026xpu,kercolle} + VLA-HWBench (add bib).}
+\todo{Policy evaluation/training loops: vla-eval~\cite{vlaeval}, RoboScope Kit, EBRL, Patchwork, EnvPool~\cite{envpool} (add bibs).}
+\todo{Robot serving: \cite{kairos,rosa,armory,robion,firmvla}, 2611.01404, Dubot (add bibs).}
+\todo{Agentic CPU-side: \cite{wan2025ispass,raj2025cpu,agentserve}.}
 
-\paragraph{System under study.} RPent~\cite{rpent} runs manipulation tasks from
-LIBERO-PRO~\cite{liberopro}. Each episode is a process that drives its own simulator server
-(MuJoCo with off-screen rendering) and calls shared model servers over HTTP:
-$\pi_{0.5}$~\cite{pi05} for action chunks, Molmo2-8B~\cite{molmo2} for pointing, and
-SAM3~\cite{sam3} for segmentation. The tool library is small and fixed: scripted motions
-(\texttt{move\_to}, \texttt{move\_pose}, gripper commands) that only step the simulator, and
-\texttt{pi0\_pick}, which requests action chunks until the grasp succeeds or a chunk budget
-runs out. Each model server handles one request at a time.
+\section{Limitations}\label{sec:limits}
+\todo{One harness, one benchmark; plan replay (no LLM in loop); two GPUs.}
 
-\paragraph{Three ways to drive it.} (i) \emph{Policy only}: the VLA runs the whole task, as
-in standard VLA evaluation~\cite{vlaeval}. (ii) \emph{Plan replay}: the harness replays a
-plan written once by a frontier LLM (78 plans over 8 suites); perception and the VLA run
-live, no LLM is called. (iii) \emph{Live planner}: an LLM decides every tool call.
-Plan replay is the cheapest regime for large evaluations and the one we cover in most depth;
-\todo{X1a/X1b: say what was measured for (i) and (iii)}.
-
-\paragraph{What a plan-replay episode does.} On average \num{12}--\num{14} tool calls,
-\num{18} VLA requests, \num{3}--\num{4} grounding requests, two scene resets and several
-hundred simulator steps, in 70--110\,s. Task success in our runs is \pct{38}--\pct{50};
-we report timings for successful and failed episodes separately where they differ.
-
-% ---------------------------------------------------------------------------
-\section{Methodology}\label{sec:method}
-
-\paragraph{Attribution without modifying the harness.} A launcher patches the harness at
-run time to log every tool call and every RPC with client-side timestamps, and tags model
-requests with the episode and tool call they belong to. A proxy in front of each model
-server logs queueing and service time per request. RPCs within an episode are sequential,
-so its wall time splits exactly into: process start and exit; simulator RPCs by method;
-model requests, split into queueing and service; and client-side time, the gaps between
-RPCs, charged to the tool that was running. The parts sum to the wall time with no residual.
-
-\paragraph{Cost of tracing.} \todo{X0: episode time with hooks and proxies, proxies only,
-and neither; N=1 and N=8.}
-
-\paragraph{Platform.} One NVIDIA A100-SXM4-80GB per machine. \todo{After X2: one platform
-table with GPU, driver, CPU model, cores given to episodes and to services. The runs used so
-far had cgroup quotas of 13.6, 20.4 and 27.2 CPUs; each result below names its quota.}
-Thread pools are pinned (\S\ref{sec:pitfalls}).
-
-\paragraph{Batches and statistics.} A sweep keeps $N$ episodes in flight from a fixed batch
-until the batch is done. Arms are paired on the same shuffled batch, arm order rotates
-between repeats, the first cell of a session is a discarded warm-up, and we report means
-with 95\% $t$-intervals. Cells with CPU throttling above \pct{5} of the makespan are flagged.
-
-% ---------------------------------------------------------------------------
-\section{\rqa: Anatomy of an Episode}\label{sec:anatomy}
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\columnwidth]{figures/anatomy.pdf}
-  \caption{Plan-replay episodes: wall time by component, summed over all episodes of a
-  configuration (16, 149, 90 and 90 episodes). Hatched model segments are queueing at the
-  proxy. The four rows come from different task sets and CPU quotas and are separate
-  snapshots, not a scaling curve (see \S\ref{sec:scaling}).}
-  \label{fig:anatomy}
-\end{figure}
-
-\paragraph{Alone, an episode is simulator- and client-bound.} With one episode on the
-machine (Fig.~\ref{fig:anatomy}, top), the simulator takes \pct{\num{51.0}} of the wall time,
-client-side Python \pct{\num{29.4}}, process start and exit \pct{\num{8.1}}, and the three GPU
-models \pct{\num{11.5}}: Molmo2 \pct{\num{6.4}}, $\pi_{0.5}$ \pct{\num{4.8}}, SAM3
-\pct{\num{0.3}}. The GPU is idle in \pct{\num{82}} of utilization samples. This is the
-operating point at which no queueing or CPU contention exists, so the small GPU share is a
-property of the workload, not of how the batch is packed.
-
-\paragraph{Inside the simulator.} Stepping dominates when the episode runs alone:
-\num{729} \texttt{env.step} calls of \num{38.7}\,ms. A scene reset costs \num{5.2}\,s and
-happens twice per episode (\pct{\num{11}} of the time; \pct{16}--\pct{17} at $N{=}8$, where
-a reset takes \num{6.9}\,s). \todo{X3: split of a step into physics, rendering and
-serialization.}
-
-\paragraph{Inside the client.} Of the client-side time, \num{14}--\num{15}\,s per episode
-(\pct{16}--\pct{18} of the wall time) fall inside \texttt{move\_to}, between its simulator
-calls; \texttt{pi0\_pick} accounts for 3--4\,s and plan-replay logic between tools for about
-3\,s. \todo{X3: what the scripted motion computes or waits for.}
-
-\paragraph{Under concurrency.} At $N{=}8$ the GPU models take \pct{14}--\pct{15} in service
-and \pct{7}--\pct{8} in queueing; the GPU is busy about half the time. At $N{=}16$, queueing
-reaches \pct{\num{22.2}}, of which \pct{\num{15.0}} is at the grounding model and
-\pct{\num{7.2}} at the VLA. Successful and failed episodes have the same composition to
-within a few points.
-
-\paragraph{Other regimes.} \todo{X1b policy-only; X1a live planner: tokens, turns, share of
-planner time; compare with~\cite{wan2025ispass}.}
-
-\textbf{Takeaway.} \todo{final wording after X1.} For plan-replay episodes, VLA inference is
-about a twentieth of the time. Results obtained on policy-only rollouts do not transfer.
-
-% ---------------------------------------------------------------------------
-\section{\rqb: Bottleneck Migration}\label{sec:scaling}
-
-\todo{X2. Throughput (episodes/hour) and component shares over $N \in \{1,\dots,32\}$ and
-CPU cores for episodes $\in \{8,16,32,48\}$, one task set, services pinned to their own
-cores. Figure: heat map of throughput; stacked shares along the diagonal. Report the
-saturation order (CPU, then grounding queue, then VLA), cores per GPU needed to saturate the
-models, and energy per episode. X6: the same slice on a second GPU.}
-
-Evidence so far, to be replaced: on a 13.6-CPU quota, throughput \emph{dropped} from 225 to
-194 episodes/hour between $N{=}8$ and $N{=}16$, while the VLA was busy \pct{25}--\pct{32} of
-the time. A trace-driven replay of 959 recorded episodes with unlimited CPU saturates near
-$N{=}24$ at about 375 episodes/hour, when the grounding model reaches \pct{81} utilization.
-
-% ---------------------------------------------------------------------------
-\section{\rqc: Sharing the GPU among Models}\label{sec:sharing}
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\columnwidth]{figures/colocation.pdf}
-  \caption{Slowdown of each model when co-located, relative to running alone, under
-  time-slicing and MPS (planner: 4 streams; planner slowdown is time per output token).}
-  \label{fig:coloc}
-\end{figure}
-
-A live planner can itself be a model on the same GPU. We serve Qwen2.5-VL-7B~\cite{qwen25vl}
-with vLLM~\cite{vllm} beside the three robot models and drive each with closed-loop load.
-
-\paragraph{Time-slicing costs a constant factor.} $\pi_{0.5}$ is 2.2$\times$ slower whenever
-the planner decodes, with 1, 4 or 16 planner streams alike (2.29, 2.22, 2.28$\times$): the
-GPU alternates between processes, and an autoregressive decoder always has kernels queued.
-With planner and grounding model both active, the VLA is 3.3$\times$ slower
-(Fig.~\ref{fig:coloc}).
-
-\paragraph{MPS removes most of it.} The same pairs slow down by 1.1--1.5$\times$ under MPS,
-at a small cost for a model running alone (\todo{re-measure on one machine with scripts/run\_colocation.sh; the earlier 25\% compared two runs, a same-session check gave 2\%}). Batches of agent-like episodes finish
-\pct{30.1} ($\pm$2.7, $N{=}8$) and \pct{24.2} ($\pm$11.7, $N{=}4$) sooner.
-\todo{X7: the same comparison on real episodes with the local planner in the loop; state
-clearly that the numbers above use a synthetic episode mix.}
-
-% ---------------------------------------------------------------------------
-\section{\rqd: Predicting What an Optimization Is Worth}\label{sec:bounds}
-
-Let $s_x$ be the share of summed episode time spent in component $x$. To first order, the
-relative reduction in batch makespan from a lever is bounded by the time it can remove:
-\begin{align*}
-B_{\text{batch}} &= s_{\text{vla,wait}} + s_{\text{vla,svc}}\,\bigl(1 - c(b)/b\bigr),\quad b=\min(N, b_{\max})\\
-B_{\text{reorder}} &= s_{\text{vla,wait}} + s_{\text{vlm,wait}}\\
-B_{\text{launch}} &= 1 - \textstyle\sum_i w_i / (N \cdot M)
-\end{align*}
-for batching VLA requests, reordering queued requests (a bound on mean episode time),
-and ordering launches; $c(b)$ is the latency of a batch of $b$ relative to one request (measured: $c(8)=1.93$),
-$w_i$ are episode wall times and $M$ the makespan under a random order. The bounds ignore
-that a faster component raises the load on the others, so they are optimistic.
-
-\begin{figure}[t]
-  \centering
-  \includegraphics[width=\columnwidth]{figures/bounds.pdf}
-  \caption{First-order bound and measured makespan reduction per lever. ``Real'': plan-replay
-  episodes; ``synthetic'': an agent-like workload of planner calls and VLA bursts without a
-  simulator.}
-  \label{fig:bounds}
-\end{figure}
-
-\paragraph{Batching.} On real episodes the bound is \pct{\num{9.6}} at $N{=}8$ and
-\pct{\num{11.3}} at $N{=}16$; greedy cross-episode batching changed makespan by
-$+\num{0.6}$ and $-\num{0.8}$ points, with intervals of $\pm$16 (three repeats). On the
-synthetic workload, where VLA requests are most of an episode, the bounds are
-\pct{\num{62.7}} and \pct{\num{81.7}} and the measured gains \pct{\num{35.8}} and
-\pct{\num{50.8}} (Fig.~\ref{fig:bounds}). Holding a batch open, with or without knowledge of
-the plan's chunk budget, stayed within three points of greedy dispatch. \todo{X4: eight
-repeats without CPU throttling, so that the interval is narrower than the bound.}
-
-\paragraph{Reordering requests.} The bound on mean episode time is \pct{\num{8.1}} at
-$N{=}8$ and \pct{\num{22.2}} at $N{=}16$, almost all of it at the grounding model. Replaying
-128-episode batches, shortest-remaining-work ordering gains at most \pct{2} up to $N{=}16$
-even with oracle knowledge; GPU runs at $N{=}8$ and 16 showed no significant effect.
-
-\paragraph{Ordering launches.} A random launch order leaves \pct{14}--\pct{18} of slot time
-idle at the tail. Launching long episodes just in time recovers \pct{13.1} on the tasks the
-length estimates were tuned on and \pct{5.8} on held-out tasks when lengths come from a
-per-task history (Spearman 0.97 with actual duration), but only \pct{3.0} (not significant)
-when they come from the plan (0.58).
-
-\paragraph{What the shares say is left.} At $N{=}8$ the same arithmetic gives the ceiling of
-levers nobody has built: \pct{\num{27.3}} for the client side of scripted motion,
-\pct{\num{18.3}} for simulator stepping and rendering, \pct{\num{17.0}} for scene resets,
-\pct{\num{10.8}} for process reuse, against \pct{\num{22.5}} for all GPU model time, queueing
-included. \todo{X9, if done: one CPU-side lever and its measured gain.}
-
-\textbf{Takeaway.} Measure the shares first. They told us in advance, to within the bound,
-what each mechanism could deliver, and that the plan's foresight could not matter where the
-component it informs is a tenth of the episode.
-
-% ---------------------------------------------------------------------------
-\section{Measurement Pitfalls}\label{sec:pitfalls}
-
-\todo{compress into a table: pitfall, symptom, magnitude, fix.}
-\emph{Thread oversubscription}: containers report the host's cores to OpenMP/BLAS; unbounded
-pools made a simulator step 60$\times$ slower (2.3\,s vs.\ 38\,ms). \emph{Cold start}: the
-first cell of a session produced an apparent \pct{7} scheduling gain. \emph{Selection bias}:
-plan-based length estimates correlated 0.82--0.87 on hand-picked tasks, 0.58 on random ones.
-\emph{Closed-loop synchronization}: time-to-first-token looked 2$\times$ better under
-interference. \emph{Silent load generators}. \emph{Uncalibrated synthetic workloads}: an
-order of magnitude on the value of batching. \emph{Unequal CPU quotas between runs}.
-
-% ---------------------------------------------------------------------------
-\section{Related Work}
-
-\emph{VLA characterization.} Jung et al.~\cite{jung2027beyond} decompose VLA inference by
-stage across edge platforms and study frequency scaling; VLA-Perf~\cite{vlaperf} models
-inference latency analytically; others profile VLAs across accelerators~\cite{zhou2026xpu}
-and at kernel level~\cite{kercolle}. All consider a single robot at batch size one and stop
-at the inference path. We take their inference costs as given and account for the rest of
-the episode and for sharing.
-\emph{Embodied agents end to end.} Wan et al.~\cite{wan2025ispass} find planning and
-communication dominant in agents that query an LLM at every step; in harnesses that replay
-plans the opposite holds. Raj et al.~\cite{raj2025cpu} show that CPU-side tools dominate
-LLM-agent latency; simulators and scripted motion are the embodied counterpart.
-\emph{Serving robot foundation models.} Kairos~\cite{kairos}, ROSA~\cite{rosa},
-Armory~\cite{armory}, Robion~\cite{robion} and FirmVLA~\cite{firmvla} schedule, batch and
-place VLA requests for fleets. Our bounds say when such mechanisms can pay off: when the
-VLA is a large share of the closed loop.
-\emph{Evaluation at scale.} vla-eval~\cite{vlaeval} shards environments and batches
-inference for policy-only evaluation and reports the environment step rate as the limit;
-EnvPool~\cite{envpool} batches environment execution; GPU simulators~\cite{gpusimbench}
-move stepping onto the device that the models occupy.
-\emph{GPU sharing.} AgentServe~\cite{agentserve} partitions a GPU among agent requests.
-
-% ---------------------------------------------------------------------------
-\section{Limitations}
-
-One harness, one benchmark family and one VLA; \todo{update after X6/X8}. The co-location
-study uses a synthetic episode mix \todo{unless X7}. Scheduling results beyond $N{=}16$ come
-from trace replay. Task success in our plan-replay runs (\pct{38}--\pct{50}) is below the
-harness's published results with a live planner; timings of successful and failed episodes
-are similar, but a better-tuned setup may shift the mix of tools.
-
-\section{Conclusion}
-
-\todo{after X1 and X2.}
+\section{Conclusion}\label{sec:conclusion}
+\todo{}
 
 \section*{Acknowledgments}
-\todo{Anonymous for review. In the final version: disclose the use of generative AI tools
-for drafting text and analysis scripts, as the ISPASS submission instructions require.}
+\todo{Generative-AI use disclosure (ISPASS rule).}
 
 \bibliographystyle{\ifieee IEEEtran\else plain\fi}
 \bibliography{refs}
-
 \end{document}
