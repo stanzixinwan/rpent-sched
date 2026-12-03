@@ -16,7 +16,7 @@ modified**. Everything is measured through runtime hooks and per-model proxies:
     │ own env_server (MuJoCo), traced client-side
     ▼
  results/<experiment>/<stamp>/N<k>_r<rep>/   traces, proxy logs, GPU samples, manifest
-    └─► analysis/*.py ─► CSVs ─► paper/figures/make_figures.py
+    └─► analysis/*.py ─► CSVs ─► make_figures.py (paper repo)
 ```
 
 ## Requirements
@@ -123,7 +123,7 @@ per-level summary (throughput, cost, queueing CDFs).
 ## Experiments
 
 Results go to `results/<name>/<stamp>/` (not version-controlled). Paper
-sections refer to `paper/main.tex`.
+sections refer to `main.tex` in the separate paper repository (rpent-sched-paper-ispass27).
 
 | id | question | config | driver | analysis | paper |
 |---|---|---|---|---|---|
@@ -155,7 +155,7 @@ lever paired by repeat and by episode with its first-order bound, per-part
 seconds per episode, co-location, tracing cost; run `anatomy.py` per experiment
 first), `analysis/bounds.py` (first-order bound vs. measured
 effect of each lever, older multi-platform data), `analysis/gpu_util.py` (GPU busy fraction, memory,
-energy per episode). Figures: `python paper/figures/make_figures.py`.
+energy per episode). Figures: `python figures/make_figures.py --results <this repo>/results` in the separate paper repository (rpent-sched-paper-ispass27).
 
 The co-location experiments (B1, B2, X7) serve a local VLM planner with vLLM
 next to the robot models: `bash env/setup_vllm.sh` once, then
@@ -184,7 +184,6 @@ configs/                  one YAML per experiment
 scripts/                  services, MPS, experiment drivers, smoke test
 env/                      setup scripts, .env template
 tests/                    CPU tests on RPent's RPC classes with fake services
-paper/                    paper draft and figure script
 docs/                     RPent behaviour this project relies on; troubleshooting
 third_party/RPent         pinned upstream (read-only)
 ```
