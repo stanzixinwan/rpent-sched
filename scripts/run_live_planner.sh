@@ -11,7 +11,9 @@
 # The Thor container has no Claude Code / Codex CLI, so the default is the api
 # planner (ANTHROPIC_API_KEY in env/.env). Overrides: LP_PLANNER (api | claude_code | codex), LP_MODEL, LP_BUDGET_USD (per
 # episode cap, claude_code only), LP_LEVELS ("1 4"), LP_EPISODES (16 per level),
-# LP_SERVICE_CORES (4), LP_EPISODE_CORES (10), LP_SKIP_PREFLIGHT=1.
+# LP_SERVICE_CORES (4), LP_EPISODE_CORES (10), LP_SKIP_PREFLIGHT=1,
+# LP_BASE_URL (OpenAI-compatible endpoint for openai-chat: models), LP_NO_IMAGES=1
+# (text-only planner models).
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
 STAMP="${1:-$(date +%Y%m%d-%H%M%S)}"
@@ -26,15 +28,19 @@ mkdir -p "$ROOT"
 bash scripts/record_platform.sh "$ROOT"
 
 CFG="$ROOT/config.yaml"
-python - "$CFG" "$PLANNER" "$MODEL" "$BUDGET" <<'PY'
+python - "$CFG" "$PLANNER" "$MODEL" "$BUDGET" "${LP_BASE_URL:-}" "${LP_NO_IMAGES:-0}" <<'PY'
 import sys, yaml
-out, planner, model, budget = sys.argv[1:]
+out, planner, model, budget, base_url, no_images = sys.argv[1:]
 cfg = yaml.safe_load(open("configs/live_planner.yaml"))
 r = cfg["rpent"]
 r["planner"], r["model"] = planner, model
 args = ["--memory-version", "GPT_5.5_xhigh"]
 if planner == "claude_code":
     args += ["--claude-code-max-budget-usd", budget]
+if base_url:
+    args += ["--base-url", base_url]
+if no_images == "1":
+    args += ["--no-images"]
 r["extra_args"] = args
 cfg["name"] = f"x1_live_{planner}"
 yaml.safe_dump(cfg, open(out, "w"), sort_keys=False)
