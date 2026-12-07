@@ -1,0 +1,82 @@
+nohup: ignoring input
+[1;34m[rsched][0m recorded vla requests: 237
+[1;34m[rsched][0m recorded sam3 requests: 21
+[1;34m[rsched][0m recorded molmo requests: 48
+platform -> /data/stan/rpent-sched/results/model_profile/orin-cupti/platform.txt
+[1;34m[rsched][0m stopping vla
+[1;34m[rsched][0m vla: starting profiled server on :9100
+[vla] 200 recorded requests; energy from tegrastats (board input power)
+[vla] torch profile: {'ops': '/data/stan/rpent-sched/results/model_profile/orin-cupti/vla/torch/vla.ops.csv', 'trace': '/data/stan/rpent-sched/results/model_profile/orin-cupti/vla/torch/vla.trace.json.gz', 'calls': 5}
+[vla]     timing: p50 737.9 ms, 1.35 items/s, 14.04 J/item net
+[vla]     stages: p50 740.7 ms, 1.34 items/s, 14.05 J/item net
+[vla]      torch: p50 1226.4 ms, 0.81 items/s, 16.09 J/item net
+[vla]    batch_1: p50 824.0 ms, 1.21 items/s, 14.32 J/item net
+-> /data/stan/rpent-sched/results/model_profile/orin-cupti/vla/client.csv
+[1;34m[rsched][0m sam3: starting profiled server on :9101
+[sam3] 21 recorded requests; energy from tegrastats (board input power)
+[sam3] torch profile: {'ops': '/data/stan/rpent-sched/results/model_profile/orin-cupti/sam3/torch/sam3.ops.csv', 'trace': '/data/stan/rpent-sched/results/model_profile/orin-cupti/sam3/torch/sam3.trace.json.gz', 'calls': 5}
+[sam3]     timing: p50 381.0 ms, 1.63 items/s, 12.62 J/item net
+[sam3]     stages: p50 381.9 ms, 1.63 items/s, 12.60 J/item net
+[sam3]      torch: p50 1028.4 ms, 1.22 items/s, 15.57 J/item net
+-> /data/stan/rpent-sched/results/model_profile/orin-cupti/sam3/client.csv
+[1;34m[rsched][0m molmo: starting profiled server on :9102
+[molmo] 48 recorded requests; energy from tegrastats (board input power)
+[molmo] torch profile: {'ops': '/data/stan/rpent-sched/results/model_profile/orin-cupti/molmo/torch/molmo.ops.csv', 'trace': '/data/stan/rpent-sched/results/model_profile/orin-cupti/molmo/torch/molmo.trace.json.gz', 'calls': 5}
+[molmo]     timing: p50 4280.3 ms, 0.19 items/s, 132.94 J/item net
+[molmo]     stages: p50 4273.2 ms, 0.19 items/s, 133.79 J/item net
+[molmo]      torch: p50 6285.4 ms, 0.16 items/s, 122.09 J/item net
+-> /data/stan/rpent-sched/results/model_profile/orin-cupti/molmo/client.csv
+== host_device
+service          dtype  decode_ms  method_ms  encode_ms  handler_ms  gpu_span_ms  calls  kernel_busy_ms  kernels_per_call  launches_per_call  launch_cpu_ms  copy_ms  host_other_ms
+    vla torch.bfloat16      3.483    734.293      0.531     738.309      734.311     30         500.689            8338.0             7274.0        142.654    3.167        233.604
+  molmo torch.bfloat16      2.757   5146.031      0.472    5149.262     5147.035     30        3729.598           45990.2            45692.2        863.554    1.365       1416.434
+   sam3  torch.float32      3.268    603.172      0.499     606.941      603.208     30         788.259            3329.0             3231.0         62.825  121.703       -185.087
+== stages, depth 1
+service            module  depth                          class     params  ms_per_call  invocations_per_call  share_of_span
+    vla               llm      1                         Module 2936464384      622.404                 6.000          0.844
+    vla               img      1                      SigLIPViT  414803696       89.873                 3.000          0.122
+    vla   action_out_proj      1                         Linear      32800        0.755                 5.000          0.001
+    vla    action_in_proj      1                         Linear      33792        0.547                 5.000          0.001
+    vla       time_mlp_in      1                         Linear    1049600        0.535                 5.000          0.001
+    vla      time_mlp_out      1                         Linear    1049600        0.512                 5.000          0.001
+  molmo            (root)      0 Molmo2ForConditionalGeneration 8661703120     5025.967                31.233          0.979
+  molmo             model      1                    Molmo2Model 8039373264     4806.567                31.233          0.937
+  molmo           lm_head      1                         Linear  622329856      217.047                31.233          0.042
+   sam3 segmentation_head      1      UniversalSegmentationHead    2298881       32.332                 1.000          0.054
+   sam3  geometry_encoder      1        SequenceGeometryEncoder    8215808       16.745                 1.000          0.028
+   sam3  dot_prod_scoring      1              DotProductScoring    1182976        1.884                 1.000          0.003
+== ops (ms per call)
+service          molmo    sam3     vla
+category                              
+GEMM           2822.92   75.36  345.65
+activation       58.33    9.34    8.23
+attention       212.42   40.20   11.77
+convolution        NaN   41.12    1.40
+data movement   459.91  234.52   45.00
+elementwise     143.62   33.54   33.42
+normalization     6.71   18.98    2.74
+other             0.95   81.36    2.71
+reduction        24.65    0.68    7.32
+== analytic roofline: GPU ms per call in FLOP-counted ops by bound
+bound    compute   memory
+service                  
+molmo     941.15  2014.81
+sam3      137.91    57.72
+vla       217.19   154.00
+== energy
+service  phase  batch  calls  items  lat_p50_ms  lat_p95_ms  items_per_s  power_mean_W  power_gpu_mean_W  idle_power_W  J_per_item_gross  J_per_item_net    energy_source
+    vla   idle      0      0      0         NaN         NaN          NaN         2.847             2.808         2.847               NaN             NaN tegrastats_board
+    vla timing      1     30     30     737.947     750.011        1.350        21.788            20.191         2.847            16.145          14.036 tegrastats_board
+  molmo   idle      0      0      0         NaN         NaN          NaN         2.847             2.808         2.847               NaN             NaN tegrastats_board
+  molmo timing      1     30     30    4280.267    7174.175        0.194        28.657            26.660         2.847           147.607         132.942 tegrastats_board
+   sam3   idle      0      0      0         NaN         NaN          NaN         2.847             2.808         2.847               NaN             NaN tegrastats_board
+   sam3 timing      1     30     30     380.985     915.420        1.631        23.427            22.232         2.847            14.363          12.618 tegrastats_board
+== batch
+service   phase  batch  calls  items  lat_p50_ms  lat_p95_ms  items_per_s  power_mean_W  power_gpu_mean_W  idle_power_W  J_per_item_gross  J_per_item_net    energy_source  lat_x_vs_b1  throughput_x_vs_b1
+    vla batch_1      1     30     30     824.022     834.411        1.209         20.15            18.406         2.847            16.674          14.318 tegrastats_board          1.0                 1.0
+== forwards
+service  requests  prefill_per_request  prefill_seq_mean  prefill_ms_mean  decode_steps_mean  decode_ms_mean  decode_ms_per_step
+  molmo        30                  1.0           800.667         1422.437             30.233         3603.53             119.191
+-> /data/stan/rpent-sched/results/model_profile/orin-cupti/analysis
+[1;34m[rsched][0m done: /data/stan/rpent-sched/results/model_profile/orin-cupti
+[1;34m[rsched][0m copy back: tar czf /workspace/model_profile.tgz -C /data/stan/rpent-sched results/model_profile/orin-cupti && runpodctl send /workspace/model_profile.tgz

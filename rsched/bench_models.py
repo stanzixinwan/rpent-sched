@@ -258,6 +258,9 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--calls", type=int, default=100)
     ap.add_argument("--stage-calls", type=int, default=30)
     ap.add_argument("--torch-calls", type=int, default=5)
+    ap.add_argument("--torch-batches", type=int, nargs="*", default=[],
+                    help="vla only: also run --torch-calls merged calls of each batch size under torch.profiler "
+                         "(writes <out>/torch_b<b>/); kernel time vs batch")
     ap.add_argument("--capture-calls", type=int, default=0,
                     help="calls inside prof.cuda_range (for ncu/nsys wrapped around the server)")
     ap.add_argument("--batches", type=int, nargs="*", default=[1, 2, 4, 8, 16], help="vla only")
@@ -307,6 +310,15 @@ def main(argv: list[str] | None = None) -> None:
             merged = batched_bodies(bodies, b, min(args.batch_calls, 64))
             run_phase(client, energy, f"warmup_b{b}", merged, 3, b, calls_log, idle_w)
             rows.append(run_phase(client, energy, f"batch_{b}", merged, args.batch_calls, b, calls_log, idle_w))
+        for b in args.torch_batches:
+            merged = batched_bodies(bodies, b, min(args.batch_calls, 64))
+            run_phase(client, energy, f"warmup_tb{b}", merged, 3, b, calls_log, idle_w)
+            client.rpc("prof.torch_start", str(out / f"torch_b{b}"), args.service)
+            try:
+                rows.append(run_phase(client, energy, f"torch_b{b}", merged, args.torch_calls, b, calls_log, idle_w))
+            finally:
+                info = client.rpc("prof.torch_stop")
+            print(f"[{args.service}] torch profile batch {b}: {info}", flush=True)
     client.rpc("prof.mark", "done")
     calls_log.close()
 
