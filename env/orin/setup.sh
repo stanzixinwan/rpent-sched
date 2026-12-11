@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Jetson AGX Orin, no sudo, no Docker: plain venvs on /data. Single-model profiling only
-# (no LIBERO assets). Run after torch is installed in .venv (cu130 wheel, sm_87).
+# Jetson AGX Orin, no sudo, no Docker: plain venvs on /data. Run after torch is installed
+# in .venv (cu130 wheel, sm_87). ORIN_EPISODES=1 also fetches the LIBERO-PRO assets and
+# checks MuJoCo EGL rendering, for episode runs (scripts/run_orin.sh).
 #   bash env/orin/setup.sh
 # Checkpoints: copied from Thor if ORIN_CKPT_FROM is set (rsync source), else downloaded.
 # cuDNN is disabled as on Thor (RS_DISABLE_CUDNN=1) so the two Jetsons run the same kernels.
@@ -58,4 +59,9 @@ add RS_DISABLE_CUDNN 1
 add RS_GPU_SAMPLER tegra
 RS_DISABLE_CUDNN=1 .venv/bin/python -c "import torch; assert not torch.backends.cudnn.enabled; c=torch.nn.Conv2d(3,8,14,stride=14).cuda(); c(torch.randn(1,3,224,224,device='cuda')); torch.cuda.synchronize(); print('conv ok without cuDNN')"
 if command -v tegrastats >/dev/null && timeout 3 tegrastats --interval 1000 2>/dev/null | grep -q RAM; then echo "tegrastats ok"; else echo "WARN: tegrastats not usable; use RS_GPU_SAMPLER=none (timing only)"; fi
+if [[ "${ORIN_EPISODES:-0}" == 1 ]]; then
+  log "LIBERO-PRO assets + EGL check"
+  .venv/bin/liberopro-download-assets --skip-existing
+  MUJOCO_GL=egl PYOPENGL_PLATFORM=egl .venv/bin/python -c "import mujoco; m=mujoco.MjModel.from_xml_string('<mujoco><worldbody><light pos=\"0 0 1\"/><geom size=\".1\"/></worldbody></mujoco>'); r=mujoco.Renderer(m,64,64); d=mujoco.MjData(m); mujoco.mj_forward(m,d); r.update_scene(d); print('EGL render ok', r.render().shape)"
+fi
 log "done"
